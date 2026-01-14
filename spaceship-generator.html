@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Procedural Spaceship Generator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: #fff;
+            overflow: hidden;
+        }
+
+        .header {
+            background: rgba(0, 0, 0, 0.5);
+            padding: 15px 20px;
+            border-bottom: 2px solid #00ffff;
+        }
+
+        .header h1 {
+            font-size: 24px;
+            margin-bottom: 5px;
+            color: #00ffff;
+        }
+
+        .header p {
+            font-size: 14px;
+            color: #ccc;
+        }
+
+        .container {
+            display: flex;
+            height: calc(100vh - 180px);
+            gap: 10px;
+            padding: 10px;
+        }
+
+        .editor-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid rgba(0, 255, 255, 0.3);
+        }
+
+        .panel-header {
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px;
+            border-bottom: 1px solid rgba(0, 255, 255, 0.3);
+            font-weight: bold;
+            color: #00ffff;
+        }
+
+        .code-editor {
+            flex: 1;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 13px;
+            padding: 15px;
+            border: none;
+            resize: none;
+            outline: none;
+            line-height: 1.5;
+        }
+
+        .canvas-panel {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid rgba(0, 255, 255, 0.3);
+            position: relative;
+        }
+
+        #renderCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .footer {
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 20px;
+            border-top: 1px solid rgba(0, 255, 255, 0.3);
+            height: 80px;
+            overflow-y: auto;
+        }
+
+        .footer h3 {
+            font-size: 14px;
+            margin-bottom: 5px;
+            color: #00ffff;
+        }
+
+        .footer p {
+            font-size: 12px;
+            color: #ccc;
+            line-height: 1.4;
+        }
+
+        .examples {
+            padding: 5px 10px;
+            background: rgba(0, 0, 0, 0.3);
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .example-btn {
+            background: rgba(0, 255, 255, 0.2);
+            border: 1px solid #00ffff;
+            color: #00ffff;
+            padding: 5px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.3s;
+        }
+
+        .example-btn:hover {
+            background: rgba(0, 255, 255, 0.4);
+            transform: translateY(-2px);
+        }
+
+        .stats {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-family: monospace;
+            color: #0f0;
+            z-index: 10;
+        }
+
+        .error {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            right: 10px;
+            background: rgba(255, 0, 0, 0.8);
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            display: none;
+            z-index: 10;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚀 Procedural Spaceship Generator</h1>
+        <p>Edit the DSL code on the left to see your spaceship design update in real-time</p>
+    </div>
+
+    <div class="examples">
+        <button class="example-btn" onclick="loadExample('default')">A-Speedster (Default)</button>
+        <button class="example-btn" onclick="loadExample('simple')">Simple Fighter</button>
+        <button class="example-btn" onclick="loadExample('heavy')">Heavy Cruiser</button>
+    </div>
+
+    <div class="container">
+        <div class="editor-panel">
+            <div class="panel-header">DSL Code Editor</div>
+            <textarea class="code-editor" id="codeEditor" spellcheck="false"></textarea>
+        </div>
+
+        <div class="canvas-panel">
+            <div class="panel-header">3D Preview</div>
+            <div class="stats" id="stats"></div>
+            <div class="error" id="error"></div>
+            <canvas id="renderCanvas"></canvas>
+        </div>
+    </div>
+
+    <div class="footer">
+        <h3>DSL Documentation</h3>
+        <p><strong>Bodies:</strong> section_segments (detail), offset (x,y,z base position), position (x,y,z arrays for spline), width/height (arrays for cross-section), texture (material indices), propeller (boolean), laser (weapon config).
+        <strong>Wings:</strong> offset, length/width/angle (arrays), position (placement along hull), doubleside, bump (detail). Arrays define spline curves that are extruded into 3D meshes.</p>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+
+    <script>
+        // Example DSL snippets
+        const examples = {
+            default: `return model =
+  name: 'A-Speedster'
+  level: 6
+  model: 5
+  size: 1.5
+  specs:
+    shield:
+      capacity: [200,300]
+      reload: [6,8]
+    generator:
+      capacity: [80,140]
+      reload: [30,45]
+    ship:
+      mass: 175
+      speed: [90,115]
+      rotation: [60,80]
+      acceleration: [90,140]
+  bodies:
+    main:
+      section_segments: 8
+      offset:
+        x: 0
+        y: 0
+        z: 0
+      position:
+        x: [0,0,0,0,0,0]
+        y: [-100,-95,0,0,70,65]
+        z: [0,0,0,0,0,0]
+      width: [0,10,40,20,20,0]
+      height: [0,5,30,30,15,0]
+      texture: [6,11,5,63,12]
+      propeller: true
+      laser:
+        damage: [38,84]
+        rate: 1
+        type: 2
+        speed: [175,230]
+        recoil: 50
+        number: 1
+        error: 0
+    cockpit:
+      section_segments: 8
+      offset:
+        x: 0
+        y: -60
+        z: 15
+      position:
+        x: [0,0,0,0,0,0,0]
+        y: [-20,0,20,40,50]
+        z: [-7,-5,0,0,0]
+      width: [0,10,10,10,0]
+      height: [0,10,15,12,0]
+      texture: [9]
+    side_propulsors:
+      section_segments: 10
+      offset:
+        x: 50
+        y: 25
+        z: 0
+      position:
+        x: [0,0,0,0,0,0,0,0,0,0]
+        y: [-20,-15,0,10,20,25,30,40,80,70]
+        z: [0,0,0,0,0,0,0,0,0,0]
+      width: [0,15,20,20,20,15,15,20,10,0]
+      height: [0,15,20,20,20,15,15,20,10,0]
+      propeller: true
+      texture: [4,4,2,2,5,63,5,4,12]
+    cannons:
+      section_segments: 12
+      offset:
+        x: 30
+        y: 40
+        z: 45
+      position:
+        x: [0,0,0,0,0,0,0]
+        y: [-50,-45,-20,0,20,30,40]
+        z: [0,0,0,0,0,0,0]
+      width: [0,5,7,10,3,5,0]
+      height: [0,5,7,8,3,5,0]
+      angle: -10
+      laser:
+        damage: [8,12]
+        rate: 2
+        type: 1
+        speed: [100,130]
+        number: 1
+        angle: -10
+        error: 0
+      propeller: false
+      texture: [6,4,10,4,63,4]
+  wings:
+    join:
+      offset:
+        x: 0
+        y: 0
+        z: 10
+      length: [40,0]
+      width: [10,20]
+      angle: [-1]
+      position: [0,30]
+      texture: [63]
+      bump:
+        position: 0
+        size: 25
+    winglets:
+      offset:
+        x: 0
+        y: -40
+        z: 10
+      doubleside: true
+      length: [45,10]
+      width: [5,20,30]
+      angle: [50,-10]
+      position: [90,80,50]
+      texture: [4]
+      bump:
+        position: 10
+        size: 30`,
+            simple: `return model =
+  name: 'Simple-Fighter'
+  size: 1.2
+  bodies:
+    main:
+      section_segments: 8
+      offset:
+        x: 0
+        y: 0
+        z: 0
+      position:
+        x: [0,0,0,0]
+        y: [-50,-40,40,50]
+        z: [0,0,0,0]
+      width: [0,15,15,0]
+      height: [0,10,10,0]
+      texture: [4,11,4]
+      propeller: true
+    cockpit:
+      section_segments: 6
+      offset:
+        x: 0
+        y: -20
+        z: 8
+      position:
+        x: [0,0,0,0]
+        y: [-10,0,15,20]
+        z: [0,0,0,0]
+      width: [0,8,8,0]
+      height: [0,8,8,0]
+      texture: [9]
+  wings:
+    main:
+      offset:
+        x: 0
+        y: 20
+        z: 0
+      length: [30]
+      width: [40,15]
+      angle: [20]
+      position: [0,50]
+      texture: [11]`,
+            heavy: `return model =
+  name: 'Heavy-Cruiser'
+  size: 2.0
+  bodies:
+    main:
+      section_segments: 12
+      offset:
+        x: 0
+        y: 0
+        z: 0
+      position:
+        x: [0,0,0,0,0,0]
+        y: [-80,-70,0,50,80,85]
+        z: [0,0,0,0,0,0]
+      width: [0,15,35,35,25,0]
+      height: [0,15,40,40,20,0]
+      texture: [6,2,11,4,12]
+      propeller: true
+    bridge:
+      section_segments: 8
+      offset:
+        x: 0
+        y: -20
+        z: 25
+      position:
+        x: [0,0,0,0,0]
+        y: [-15,0,15,30,35]
+        z: [0,0,0,0,0]
+      width: [0,12,15,12,0]
+      height: [0,10,12,10,0]
+      texture: [9,9,4,4]
+    engines:
+      section_segments: 8
+      offset:
+        x: 25
+        y: 50
+        z: 0
+      position:
+        x: [0,0,0,0]
+        y: [-15,0,30,35]
+        z: [0,0,0,0]
+      width: [0,15,15,0]
+      height: [0,20,20,0]
+      texture: [6,63,12]
+      propeller: true
+  wings:
+    main:
+      offset:
+        x: 0
+        y: 30
+        z: 5
+      length: [25,5]
+      width: [50,30,15]
+      angle: [10,-20]
+      position: [0,30,50]
+      texture: [11,63]`
+        };
+
+        // Three.js setup
+        let scene, camera, renderer, controls;
+        let shipGroup;
+        let animationId;
+
+        const textureColors = [
+            0x808080, // 0 - gray
+            0x303030, // 1 - dark gray
+            0x505050, // 2 - medium gray
+            0x404040, // 3 - dark
+            0x4a4a4a, // 4 - metal
+            0x8b4513, // 5 - brown
+            0x2c5f77, // 6 - blue metal
+            0x1a1a1a, // 7 - black
+            0x654321, // 8 - darker brown
+            0x1e90ff, // 9 - cockpit blue
+            0x708090, // 10 - slate gray
+            0x5f9ea0, // 11 - cadet blue
+            0xff6347, // 12 - red/orange (engines)
+            0x00ff00, // 13 - green
+            0xffff00, // 14 - yellow
+            0xff00ff, // 15 - magenta
+        ];
+
+        // Extend texture colors array with more variations
+        for (let i = 16; i < 100; i++) {
+            textureColors[i] = textureColors[i % 16];
+        }
+
+        function initThreeJS() {
+            const canvas = document.getElementById('renderCanvas');
+            const container = canvas.parentElement;
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x000814);
+
+            camera = new THREE.PerspectiveCamera(
+                60,
+                container.clientWidth / container.clientHeight,
+                0.1,
+                10000
+            );
+            camera.position.set(200, 100, 200);
+
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            scene.add(ambientLight);
+
+            const directionalLight1 = new THREE.DirectionalLight(0xffffff, 0.6);
+            directionalLight1.position.set(100, 100, 50);
+            scene.add(directionalLight1);
+
+            const directionalLight2 = new THREE.DirectionalLight(0x4488ff, 0.3);
+            directionalLight2.position.set(-100, 50, -50);
+            scene.add(directionalLight2);
+
+            const pointLight = new THREE.PointLight(0xff6347, 0.5, 500);
+            pointLight.position.set(0, 0, -100);
+            scene.add(pointLight);
+
+            // Grid helper
+            const gridHelper = new THREE.GridHelper(500, 50, 0x00ffff, 0x003355);
+            gridHelper.position.y = -50;
+            scene.add(gridHelper);
+
+            shipGroup = new THREE.Group();
+            scene.add(shipGroup);
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('renderCanvas').parentElement;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        function animate() {
+            animationId = requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function createBodyMesh(bodyData, name) {
+            const sections = bodyData.section_segments || 8;
+            const positions = bodyData.position;
+            const widths = bodyData.width;
+            const heights = bodyData.height;
+            const offset = bodyData.offset || { x: 0, y: 0, z: 0 };
+            const textures = bodyData.texture || [];
+            const angle = bodyData.angle || 0;
+
+            if (!positions || !widths || !heights) return null;
+
+            const group = new THREE.Group();
+
+            // Create segments
+            for (let i = 0; i < positions.y.length - 1; i++) {
+                const y1 = positions.y[i];
+                const y2 = positions.y[i + 1];
+                const x1 = positions.x[i] || 0;
+                const x2 = positions.x[i + 1] || 0;
+                const z1 = positions.z[i] || 0;
+                const z2 = positions.z[i + 1] || 0;
+                const w1 = widths[i] || 0;
+                const w2 = widths[i + 1] || 0;
+                const h1 = heights[i] || 0;
+                const h2 = heights[i + 1] || 0;
+
+                if (w1 === 0 && w2 === 0) continue;
+
+                const geometry = new THREE.CylinderGeometry(
+                    Math.max(w2, h2) / 2,
+                    Math.max(w1, h1) / 2,
+                    Math.abs(y2 - y1),
+                    sections,
+                    1
+                );
+
+                // Scale to create elliptical cross-section
+                const vertices = geometry.attributes.position;
+                for (let j = 0; j < vertices.count; j++) {
+                    const x = vertices.getX(j);
+                    const z = vertices.getZ(j);
+                    const y = vertices.getY(j);
+
+                    const t = (y + Math.abs(y2 - y1) / 2) / Math.abs(y2 - y1);
+                    const w = w1 + (w2 - w1) * t;
+                    const h = h1 + (h2 - h1) * t;
+
+                    const scale = Math.sqrt(x * x + z * z);
+                    if (scale > 0) {
+                        const angleRad = Math.atan2(z, x);
+                        vertices.setX(j, Math.cos(angleRad) * w / 2);
+                        vertices.setZ(j, Math.sin(angleRad) * h / 2);
+                    }
+                }
+                geometry.attributes.position.needsUpdate = true;
+                geometry.computeVertexNormals();
+
+                const textureIndex = textures[i] || 0;
+                const color = textureColors[textureIndex] || 0x808080;
+                const material = new THREE.MeshStandardMaterial({
+                    color: color,
+                    metalness: 0.6,
+                    roughness: 0.4,
+                    flatShading: false
+                });
+
+                const mesh = new THREE.Mesh(geometry, material);
+                mesh.position.set(
+                    (x1 + x2) / 2,
+                    (y1 + y2) / 2,
+                    (z1 + z2) / 2
+                );
+
+                if (angle !== 0) {
+                    mesh.rotation.z = angle * Math.PI / 180;
+                }
+
+                group.add(mesh);
+            }
+
+            // Add propeller glow if enabled
+            if (bodyData.propeller) {
+                const lastY = positions.y[positions.y.length - 1];
+                const lastW = widths[widths.length - 1] || 5;
+                const lastH = heights[heights.length - 1] || 5;
+
+                const glowGeometry = new THREE.CircleGeometry(Math.max(lastW, lastH) / 2, 16);
+                const glowMaterial = new THREE.MeshBasicMaterial({
+                    color: 0xff6347,
+                    transparent: true,
+                    opacity: 0.7,
+                    side: THREE.DoubleSide
+                });
+                const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+                glow.position.set(0, lastY, 0);
+                glow.rotation.x = Math.PI / 2;
+                group.add(glow);
+            }
+
+            group.position.set(offset.x, offset.y, offset.z);
+            return group;
+        }
+
+        function createWingMesh(wingData, name) {
+            const offset = wingData.offset || { x: 0, y: 0, z: 0 };
+            const lengths = wingData.length || [];
+            const widths = wingData.width || [];
+            const angles = wingData.angle || [];
+            const positions = wingData.position || [];
+            const textures = wingData.texture || [];
+            const doubleside = wingData.doubleside || false;
+
+            const group = new THREE.Group();
+
+            // Create wing segments
+            for (let i = 0; i < lengths.length; i++) {
+                const length = lengths[i];
+                const width1 = widths[i] || 10;
+                const width2 = widths[i + 1] || 10;
+                const angle = angles[i] || 0;
+                const pos = positions[i] || 0;
+                const textureIndex = textures[i] || 0;
+
+                const shape = new THREE.Shape();
+                shape.moveTo(0, 0);
+                shape.lineTo(length, width2 / 2);
+                shape.lineTo(length, -width2 / 2);
+                shape.lineTo(0, -width1 / 2);
+                shape.lineTo(0, width1 / 2);
+                shape.lineTo(length, width2 / 2);
+
+                const geometry = new THREE.ShapeGeometry(shape);
+                const color = textureColors[textureIndex] || 0x808080;
+                const material = new THREE.MeshStandardMaterial({
+                    color: color,
+                    metalness: 0.5,
+                    roughness: 0.5,
+                    side: doubleside ? THREE.DoubleSide : THREE.FrontSide
+                });
+
+                const mesh = new THREE.Mesh(geometry, material);
+                mesh.rotation.y = Math.PI / 2;
+                mesh.rotation.x = -angle * Math.PI / 180;
+                mesh.position.y = pos;
+
+                group.add(mesh);
+            }
+
+            group.position.set(offset.x, offset.y, offset.z);
+            return group;
+        }
+
+        function parseAndRender(code) {
+            try {
+                // Clear error
+                document.getElementById('error').style.display = 'none';
+
+                // Parse DSL
+                const cleanCode = code.replace(/^return model\s*=/, '').trim();
+                const data = jsyaml.load(cleanCode);
+
+                // Clear previous ship
+                while (shipGroup.children.length > 0) {
+                    const child = shipGroup.children[0];
+                    if (child.geometry) child.geometry.dispose();
+                    if (child.material) {
+                        if (Array.isArray(child.material)) {
+                            child.material.forEach(m => m.dispose());
+                        } else {
+                            child.material.dispose();
+                        }
+                    }
+                    shipGroup.remove(child);
+                }
+
+                const size = data.size || 1;
+                const mainGroup = new THREE.Group();
+                mainGroup.scale.set(size, size, size);
+
+                let meshCount = 0;
+
+                // Create bodies
+                if (data.bodies) {
+                    for (const [name, bodyData] of Object.entries(data.bodies)) {
+                        const bodyMesh = createBodyMesh(bodyData, name);
+                        if (bodyMesh) {
+                            mainGroup.add(bodyMesh);
+                            meshCount += bodyMesh.children.length;
+
+                            // Mirror if offset.x != 0
+                            if (bodyData.offset && bodyData.offset.x !== 0) {
+                                const mirrorMesh = bodyMesh.clone();
+                                mirrorMesh.position.x = -bodyData.offset.x * 2;
+                                mirrorMesh.scale.x = -1;
+                                mainGroup.add(mirrorMesh);
+                                meshCount += mirrorMesh.children.length;
+                            }
+                        }
+                    }
+                }
+
+                // Create wings
+                if (data.wings) {
+                    for (const [name, wingData] of Object.entries(data.wings)) {
+                        const wingMesh = createWingMesh(wingData, name);
+                        if (wingMesh) {
+                            mainGroup.add(wingMesh);
+                            meshCount += wingMesh.children.length;
+
+                            // Mirror if offset.x != 0
+                            if (wingData.offset && wingData.offset.x !== 0) {
+                                const mirrorMesh = wingMesh.clone();
+                                mirrorMesh.position.x = -wingData.offset.x * 2;
+                                mirrorMesh.scale.x = -1;
+                                mainGroup.add(mirrorMesh);
+                                meshCount += mirrorMesh.children.length;
+                            }
+                        }
+                    }
+                }
+
+                shipGroup.add(mainGroup);
+
+                // Update stats
+                document.getElementById('stats').innerHTML = `
+                    Ship: ${data.name || 'Unnamed'}<br>
+                    Size: ${size.toFixed(1)}x<br>
+                    Meshes: ${meshCount}<br>
+                    Level: ${data.level || 'N/A'}
+                `;
+
+            } catch (error) {
+                console.error('Parse error:', error);
+                document.getElementById('error').textContent = 'Error: ' + error.message;
+                document.getElementById('error').style.display = 'block';
+            }
+        }
+
+        function loadExample(exampleName) {
+            const code = examples[exampleName];
+            if (code) {
+                document.getElementById('codeEditor').value = code;
+                parseAndRender(code);
+            }
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            initThreeJS();
+
+            const editor = document.getElementById('codeEditor');
+            editor.value = examples.default;
+            parseAndRender(examples.default);
+
+            // Auto-update on code change (debounced)
+            let timeout;
+            editor.addEventListener('input', () => {
+                clearTimeout(timeout);
+                timeout = setTimeout(() => {
+                    parseAndRender(editor.value);
+                }, 500);
+            });
+        });
+    </script>
+</body>
+</html>
